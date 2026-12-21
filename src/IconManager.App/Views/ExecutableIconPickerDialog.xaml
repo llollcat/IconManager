@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="IconManager.App.Views.ExecutableIconPickerDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Title="Иконки из EXE, DLL или ярлыка"
+    PrimaryButtonText="Добавить в библиотеку"
+    CloseButtonText="Отмена"
+    DefaultButton="Primary"
+    PrimaryButtonClick="OnPrimaryButtonClick">
+
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">760</x:Double>
+    </ContentDialog.Resources>
+
+    <Grid Width="620" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="320" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock x:Name="SourceText"
+                   Grid.Row="0"
+                   Style="{StaticResource HintTextStyle}"
+                   TextTrimming="CharacterEllipsis"
+                   Text="Выберите одну из иконок, содержащихся в файле." />
+
+        <GridView x:Name="IconsGrid"
+                  Grid.Row="1"
+                  SelectionMode="Single"
+                  SelectionChanged="OnSelectionChanged"
+                  Padding="0,4,0,0"
+                  ScrollViewer.HorizontalScrollMode="Disabled"
+                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <GridView.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <ItemsWrapGrid ItemWidth="112" ItemHeight="108" Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </GridView.ItemsPanel>
+            <GridView.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Spacing="6"
+                                Padding="6"
+                                ToolTipService.ToolTip="{Binding Label}">
+                        <Border Width="64"
+                                Height="64"
+                                CornerRadius="10"
+                                Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                            <Image Source="{Binding Preview}"
+                                   Width="56"
+                                   Height="56"
+                                   Stretch="Uniform"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="{Binding Label}"
+                                   FontSize="11"
+                                   MaxWidth="96"
+                                   TextAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </DataTemplate>
+            </GridView.ItemTemplate>
+        </GridView>
+
+        <StackPanel Grid.Row="2" Spacing="4">
+            <TextBlock Text="Название в библиотеке"
+                       FontSize="12"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBox x:Name="TitleBox"
+                     PlaceholderText="Название иконки"
+                     MaxLength="80" />
+        </StackPanel>
+
+        <TextBlock x:Name="ErrorText"
+                   Grid.Row="3"
+                   Text="Сначала выберите иконку из списка."
+                   Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                   FontSize="12"
+                   Visibility="Collapsed" />
+    </Grid>
+</ContentDialog>

@@ -1,0 +1,63 @@
+<UserControl
+    x:Class="IconManager.App.Controls.IconCustomizer"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:IconManager.App.ViewModels">
+    <StackPanel Spacing="10">
+        <StackPanel Spacing="4">
+            <TextBlock Text="Стиль"
+                       FontSize="12"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <StackPanel Orientation="Horizontal" Spacing="20">
+                <RadioButton x:Name="TileRadio"
+                             Content="Плитка"
+                             Checked="OnStyleChecked"
+                             ToolTipService.ToolTip="Белый глиф на цветной скруглённой подложке" />
+                <RadioButton x:Name="GlyphRadio"
+                             Content="Глиф"
+                             Checked="OnStyleChecked"
+                             ToolTipService.ToolTip="Цветной глиф на прозрачном фоне" />
+            </StackPanel>
+        </StackPanel>
+        <StackPanel Spacing="4">
+            <TextBlock Text="Цвет"
+                       FontSize="12"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <ItemsRepeater x:Name="ChipsRepeater">
+                <ItemsRepeater.Layout>
+                    <UniformGridLayout MinItemWidth="36"
+                                       MinItemHeight="36"
+                                       MinColumnSpacing="4"
+                                       MinRowSpacing="4"
+                                       ItemsStretch="None" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate>
+                        <Button Width="32"
+                                Height="32"
+                                Padding="0"
+                                Margin="1"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Click="OnChipClick"
+                                ToolTipService.ToolTip="{Binding HexLabel}"
+                                AutomationProperties.Name="{Binding HexLabel}">
+                            <Grid>
+                                <Ellipse Width="24"
+                                         Height="24"
+                                         Fill="{Binding Fill}"
+                                         Stroke="{ThemeResource ControlStrokeColorSecondaryBrush}"
+                                         StrokeThickness="1" />
+                                <Ellipse Width="30"
+                                         Height="30"
+                                         Fill="Transparent"
+                                         Stroke="{Binding SelectionBrush}"
+                                         StrokeThickness="{Binding SelectionThickness}" />
+                            </Grid>
+                        </Button>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

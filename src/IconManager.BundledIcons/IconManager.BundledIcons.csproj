@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>IconManager.BundledIcons</RootNamespace>
+    <AssemblyName>IconManager.BundledIcons</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\IconManager.Core\IconManager.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="bundled-icons.json" LogicalName="IconManager.BundledIcons.bundled-icons.json" />
+    <EmbeddedResource Include="Assets\*.svg" LogicalName="IconManager.BundledIcons.Assets.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

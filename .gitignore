@@ -1,0 +1,11 @@
+# Сборка и артефакты
+bin/
+obj/
+artifacts/
+*.user
+*.suo
+.vs/
+*.binlog
+
+# Локальные файлы
+*.log
