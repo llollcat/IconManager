@@ -226,6 +226,28 @@ public class FolderIconServiceTests
     }
 
     [Fact]
+    public void ApplyIcon_повторное_применение_обновляет_иконку_и_уведомляет_оболочку()
+    {
+        using var temp = new TempDirectory();
+        var notifications = new List<string>();
+        var service = new FolderIconService(notifyFolderIconChanged: notifications.Add);
+        var ico1 = CreateFakeIco(temp, "icons\\one.ico");
+        var ico2 = CreateFakeIco(temp, "icons\\two.ico");
+        var folder = temp.CreateDirectory("Repeat");
+
+        service.ApplyIcon(folder, ico1);
+        service.ApplyIcon(folder, ico2);
+
+        Assert.Equal([folder, folder], notifications);
+        Assert.True(service.TryGetCurrentIcon(folder, out var current));
+        Assert.Equal(ico2, current.Path);
+
+        var removed = service.RemoveIcon(folder);
+        Assert.True(removed.HadIcon);
+        Assert.Equal([folder, folder, folder], notifications);
+    }
+
+    [Fact]
     public void ApplyIcon_ошибки_для_запрещённых_и_несуществующих_папок_и_файлов()
     {
         using var temp = new TempDirectory();

@@ -147,8 +147,9 @@ public sealed class AppServices
                     ContextMenu.Register(ExePath);
                 }
             }
-            else if (ContextMenu.IsRegistered())
+            else
             {
+                // Всегда вызываем Unregister: он также убирает старый ключ Folder\shell, если тот остался.
                 ContextMenu.Unregister();
             }
         }

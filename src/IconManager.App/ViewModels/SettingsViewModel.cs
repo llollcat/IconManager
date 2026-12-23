@@ -1,6 +1,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using IconManager.App.Models;
 using IconManager.App.Services;
 using IconManager.Core.Models;
+using IconManager.Core.Services;
 using IconManager.Windows;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -19,6 +21,15 @@ public sealed partial class SettingsViewModel : ObservableObject
         "Глиф в цвете — на прозрачном фоне",
     ];
 
+    public IReadOnlyList<string> ColorModeOptions { get; } =
+    [
+        "Фирменный цвет иконки (как в каталоге)",
+        "Выбранный цвет",
+        "Случайный цвет из палитры",
+    ];
+
+    public System.Collections.ObjectModel.ObservableCollection<ColorChipOption> ColorChips { get; } = new();
+
     [ObservableProperty]
     private bool _contextMenuEnabled = true;
 
@@ -27,6 +38,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private int _defaultStyleIndex;
+
+    [ObservableProperty]
+    private int _defaultColorModeIndex;
 
     [ObservableProperty]
     private string _syncStatusText = string.Empty;
@@ -91,9 +105,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         _suppress = true;
         try
         {
-            ContextMenuEnabled = _services.Settings.Current.ContextMenuEnabled;
+            var settings = _services.Settings.Current;
+            ContextMenuEnabled = settings.ContextMenuEnabled;
             LibraryPath = _services.Library.LibraryPath;
-            DefaultStyleIndex = _services.Settings.Current.DefaultStyle == IconStyle.Glyph ? 1 : 0;
+            DefaultStyleIndex = DefaultAppearance.ResolveStyle(settings) == IconStyle.Glyph ? 1 : 0;
+            DefaultColorModeIndex = (int)DefaultAppearance.ResolveColorMode(settings);
+            RebuildColorChips(settings.DefaultColorHex);
             LogFilePath = _services.Logger.LogFilePath;
             SettingsDirectory = _services.Paths.RootDirectory;
             BundledInfoText = $"{_services.Catalog.BundledIcons.Count} иконок";
@@ -159,6 +176,90 @@ public sealed partial class SettingsViewModel : ObservableObject
         catch (Exception ex)
         {
             ShowInfo(InfoBarSeverity.Error, "Не удалось сохранить стиль", ex.Message);
+        }
+    }
+
+    partial void OnDefaultColorModeIndexChanged(int value)
+    {
+        if (_suppress)
+        {
+            return;
+        }
+
+        var mode = value switch
+        {
+            1 => DefaultColorMode.Selected,
+            2 => DefaultColorMode.Random,
+            _ => DefaultColorMode.Brand,
+        };
+
+        try
+        {
+            _services.Settings.Update(s => s.DefaultColorMode = mode);
+            var message = mode switch
+            {
+                DefaultColorMode.Selected => $"Новые иконки будут окрашиваться в выбранный цвет #{_services.Settings.Current.DefaultColorHex}.",
+                DefaultColorMode.Random => "Каждая новая иконка получит случайный цвет из палитры.",
+                _ => "Новые иконки сохранят фирменный цвет из каталога.",
+            };
+            ShowInfo(InfoBarSeverity.Success, "Режим цвета по умолчанию сохранён", message);
+        }
+        catch (Exception ex)
+        {
+            ShowInfo(InfoBarSeverity.Error, "Не удалось сохранить режим цвета", ex.Message);
+        }
+    }
+
+    /// <summary>Выбирает фиксированный цвет по умолчанию и включает режим «Выбранный цвет».</summary>
+    public void SelectDefaultColor(string hex)
+    {
+        var color = ColorHex.Normalize(hex);
+        try
+        {
+            _services.Settings.Update(s =>
+            {
+                s.DefaultColorMode = DefaultColorMode.Selected;
+                s.DefaultColorHex = color;
+            });
+
+            _suppress = true;
+            try
+            {
+                DefaultColorModeIndex = (int)DefaultColorMode.Selected;
+            }
+            finally
+            {
+                _suppress = false;
+            }
+
+            foreach (var chip in ColorChips)
+            {
+                chip.IsSelected = string.Equals(chip.Hex, color, StringComparison.OrdinalIgnoreCase);
+            }
+
+            ShowInfo(InfoBarSeverity.Success, "Цвет по умолчанию сохранён", $"Новые иконки будут окрашиваться в #{color}.");
+        }
+        catch (Exception ex)
+        {
+            ShowInfo(InfoBarSeverity.Error, "Не удалось сохранить цвет", ex.Message);
+        }
+    }
+
+    private void RebuildColorChips(string? selectedHex)
+    {
+        var normalized = ColorHex.Normalize(selectedHex);
+        ColorChips.Clear();
+        foreach (var hex in ColorHex.Palette)
+        {
+            ColorChips.Add(new ColorChipOption(hex)
+            {
+                IsSelected = string.Equals(hex, normalized, StringComparison.OrdinalIgnoreCase),
+            });
+        }
+
+        if (!ColorChips.Any(c => c.IsSelected))
+        {
+            ColorChips.Insert(0, new ColorChipOption(normalized) { IsSelected = true });
         }
     }
 

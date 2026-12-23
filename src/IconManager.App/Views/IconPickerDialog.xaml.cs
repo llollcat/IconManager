@@ -127,7 +127,8 @@ public sealed partial class IconPickerDialog : ContentDialog
             ReplaceTiles(icons);
             CaptionText.Text = caption;
 
-            await _services.Catalog.LoadTilesAsync(_tiles, IconStyle.Tile, 64, token);
+            var defaultStyle = DefaultAppearance.ResolveStyle(_services.Settings.Current);
+            await _services.Catalog.LoadTilesAsync(_tiles, defaultStyle, 64, token);
         }
         catch (OperationCanceledException)
         {
@@ -147,9 +148,13 @@ public sealed partial class IconPickerDialog : ContentDialog
         {
             IconsGrid.SelectedItem = null;
             _tiles.Clear();
+            var settings = _services.Settings.Current;
             foreach (var icon in icons)
             {
-                _tiles.Add(new IconTile(icon, _services.Settings.IsFavorite(icon.FavoriteKey)));
+                var previewColor = CatalogService.IsNativeIcon(icon)
+                    ? icon.Hex
+                    : DefaultAppearance.ResolveColor(settings, icon.Hex);
+                _tiles.Add(new IconTile(icon, _services.Settings.IsFavorite(icon.FavoriteKey), previewColor));
             }
 
             if (_currentIcon is not null)
@@ -186,11 +191,11 @@ public sealed partial class IconPickerDialog : ContentDialog
 
         if (IconsGrid.SelectedItem is IconTile tile)
         {
-            SelectIcon(tile.Icon, resetColor: true);
+            SelectIcon(tile.Icon, resetColor: true, tile.PreviewColorHex);
         }
     }
 
-    private void SelectIcon(CatalogIcon icon, bool resetColor)
+    private void SelectIcon(CatalogIcon icon, bool resetColor, string? previewColorHex = null)
     {
         _currentIcon = icon;
         IconTitleText.Text = icon.Title;
@@ -217,7 +222,12 @@ public sealed partial class IconPickerDialog : ContentDialog
         }
         else
         {
-            var color = resetColor ? icon.Hex : Customizer.SelectedColorHex;
+            var settings = _services.Settings.Current;
+            var color = resetColor
+                ? (CatalogService.IsNativeIcon(icon)
+                    ? icon.Hex
+                    : previewColorHex ?? DefaultAppearance.ResolveColor(settings, icon.Hex))
+                : Customizer.SelectedColorHex;
             // Configure вызывает SelectionChanged → OnCustomizerChanged → обновление превью и подписи.
             Customizer.Configure(Customizer.SelectedStyle, color, icon.Hex);
             UpdateMetaText();
@@ -432,7 +442,7 @@ public sealed partial class IconPickerDialog : ContentDialog
             _suppressSelection = false;
         }
 
-        SelectIcon(tile.Icon, resetColor: true);
+        SelectIcon(tile.Icon, resetColor: true, tile.PreviewColorHex);
     }
 
     private static bool IsExecutableFileIcon(CatalogIcon icon)

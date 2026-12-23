@@ -65,7 +65,8 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 [Registry]
 ; Пункт контекстного меню папок в HKCU. Ключ создаёт само приложение при запуске,
 ; поэтому при установке его не трогаем (dontcreatekey), а при удалении убираем целиком
-; вместе с подразделом command (uninsdeletekey).
+; вместе с подразделом command (uninsdeletekey). Folder\shell оставлен для очистки старой версии.
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\IconManager.ChangeIcon"; Flags: dontcreatekey uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\Folder\shell\IconManager.ChangeIcon"; Flags: dontcreatekey uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\lnkfile\shell\IconManager.ChangeIcon"; Flags: dontcreatekey uninsdeletekey
 

@@ -147,15 +147,34 @@
             </StackPanel>
         </Border>
 
-        <!-- Список папок -->
-        <ListView Grid.Row="3"
+        <!-- Список папок: обычные строки, а уже обработанные — отдельным разделом снизу -->
+        <ListView x:Name="SuggestionsList"
+                  Grid.Row="3"
                   Margin="28,0,24,0"
-                  ItemsSource="{x:Bind ViewModel.FilteredRows}"
                   SelectionMode="None"
                   ItemContainerStyle="{StaticResource RowContainerStyle}"
                   ScrollViewer.HorizontalScrollMode="Disabled"
                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                   Visibility="{x:Bind ViewModel.ListVisibility, Mode=OneWay}">
+            <ListView.GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.HeaderTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,8,0,6"
+                                  Visibility="{Binding HeaderVisibility}">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding Header}"
+                                               Style="{StaticResource BodyStrongTextBlockStyle}"
+                                               FontSize="15" />
+                                    <TextBlock Text="{Binding Subtitle}"
+                                               Style="{StaticResource HintTextStyle}"
+                                               FontSize="12" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+            </ListView.GroupStyle>
             <ListView.ItemTemplate>
                 <DataTemplate>
                     <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,4,8" Padding="14,12">

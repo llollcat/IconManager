@@ -43,6 +43,12 @@ public static class ContextMenuArguments
                 continue;
             }
 
+            if (RecycleBin.IsRecycleBinPath(arg))
+            {
+                // Для Корзины Windows предложение изменить иконку не показывается.
+                continue;
+            }
+
             try
             {
                 var isShortcut = string.Equals(Path.GetExtension(arg), ".lnk", StringComparison.OrdinalIgnoreCase);

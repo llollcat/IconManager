@@ -242,6 +242,26 @@ public sealed partial class FolderSuggestionRow : ObservableObject
         _owner?.OnRowStateChanged(this);
     }
 
+    /// <summary>
+    /// Повторное добавление уже присутствующего элемента: перечитываем текущую иконку с диска
+    /// и возвращаем строку в работу, чтобы можно было снова изменить и применить иконку.
+    /// </summary>
+    public void RefreshFromDisk(string currentIconText, string currentIconToolTip, string? warningText)
+    {
+        _suppressOwner = true;
+        CurrentIconText = currentIconText;
+        CurrentIconToolTip = currentIconToolTip;
+        WarningText = warningText ?? string.Empty;
+        if (IsApplied)
+        {
+            IsApplied = false;
+        }
+
+        _suppressOwner = false;
+        RefreshDerived();
+        _owner?.OnRowStateChanged(this);
+    }
+
     private void RefreshDerived()
     {
         ProposalTitle = SuggestedIcon?.Title ?? "Не подобрано";

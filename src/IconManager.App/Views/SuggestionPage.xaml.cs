@@ -21,6 +21,7 @@ public sealed partial class SuggestionPage : Page
         _services = services;
         ViewModel = services.Suggestions;
         InitializeComponent();
+        SuggestionsList.ItemsSource = ViewModel.GroupedRows.View;
     }
 
     public Task AddFoldersAsync(IEnumerable<string> folders) => ViewModel.AddFoldersAsync(folders);

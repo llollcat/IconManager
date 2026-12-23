@@ -48,10 +48,12 @@ public sealed class FolderIconService
     private const int MaxTreeDepth = 16;
 
     private readonly Logger? _logger;
+    private readonly Action<string> _notifyFolderIconChanged;
 
-    public FolderIconService(Logger? logger = null)
+    public FolderIconService(Logger? logger = null, Action<string>? notifyFolderIconChanged = null)
     {
         _logger = logger;
+        _notifyFolderIconChanged = notifyFolderIconChanged ?? NativeMethods.NotifyFolderIconChanged;
     }
 
     public FolderGuardResult CheckFolder(string folderPath) => FolderGuard.Check(folderPath);
@@ -210,7 +212,7 @@ public sealed class FolderIconService
             PortableIcons.TryDeleteHiddenIcon(portableIco);
         }
 
-        NativeMethods.NotifyDirectoryUpdated(fullFolder);
+        _notifyFolderIconChanged(fullFolder);
         _logger?.Info($"Иконка применена: {fullFolder} → {value}{(usePortable ? " (портативная)" : string.Empty)}");
     }
 
@@ -304,7 +306,7 @@ public sealed class FolderIconService
             PortableIcons.TryDeleteHiddenIcon(PortableIcons.GetFolderIconPath(fullFolder));
         }
 
-        NativeMethods.NotifyDirectoryUpdated(fullFolder);
+        _notifyFolderIconChanged(fullFolder);
         _logger?.Info($"Иконка снята: {fullFolder} (была иконка: {hadIcon}, desktop.ini удалён: {iniDeleted}).");
         return new IconRemovalResult(hadIcon, iniDeleted);
     }

@@ -76,10 +76,58 @@
                     </Border>
 
                     <controls:SettingsCard Header="Стиль новых иконок по умолчанию"
-                                           Description="Используется в предложениях подбора и при выборе иконки в каталоге.">
+                                           Description="Используется в предложениях подбора и при выборе иконки в каталоге: плитка или цветной глиф.">
                         <ComboBox Width="340"
                                   ItemsSource="{x:Bind ViewModel.StyleOptions}"
                                   SelectedIndex="{x:Bind ViewModel.DefaultStyleIndex, Mode=TwoWay}" />
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard Header="Цвет новых иконок по умолчанию"
+                                           Description="Фирменный цвет иконки из каталога, выбранный цвет из палитры или случайный цвет для каждой новой иконки.">
+                        <StackPanel Spacing="8" Width="340">
+                            <ComboBox HorizontalAlignment="Stretch"
+                                      AutomationProperties.Name="Режим цвета по умолчанию"
+                                      ItemsSource="{x:Bind ViewModel.ColorModeOptions}"
+                                      SelectedIndex="{x:Bind ViewModel.DefaultColorModeIndex, Mode=TwoWay}" />
+                            <ItemsRepeater ItemsSource="{x:Bind ViewModel.ColorChips}">
+                                <ItemsRepeater.Layout>
+                                    <UniformGridLayout MinItemWidth="34"
+                                                       MinItemHeight="34"
+                                                       MinColumnSpacing="4"
+                                                       MinRowSpacing="4"
+                                                       ItemsStretch="None" />
+                                </ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Width="32"
+                                                Height="32"
+                                                Padding="0"
+                                                Margin="1"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Click="OnDefaultColorClick"
+                                                ToolTipService.ToolTip="{Binding HexLabel}"
+                                                AutomationProperties.Name="{Binding HexLabel}">
+                                            <Grid>
+                                                <Ellipse Width="24"
+                                                         Height="24"
+                                                         Fill="{Binding Fill}"
+                                                         Stroke="{ThemeResource ControlStrokeColorSecondaryBrush}"
+                                                         StrokeThickness="1" />
+                                                <Ellipse Width="30"
+                                                         Height="30"
+                                                         Fill="Transparent"
+                                                         Stroke="{Binding SelectionBrush}"
+                                                         StrokeThickness="{Binding SelectionThickness}" />
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                            <TextBlock Text="Нажмите на цвет, чтобы выбрать его и включить режим «Выбранный цвет»."
+                                       Style="{StaticResource HintTextStyle}"
+                                       FontSize="11" />
+                        </StackPanel>
                     </controls:SettingsCard>
                 </StackPanel>
 

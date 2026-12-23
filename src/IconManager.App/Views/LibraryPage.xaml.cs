@@ -33,7 +33,11 @@ public sealed partial class LibraryPage : Page
         ViewModel = services.LibraryVm;
         InitializeComponent();
         ViewModel.ViewRefreshed += OnViewRefreshed;
-        Customizer.Configure(_services.Settings.Current.DefaultStyle, ColorHex.Default, null);
+        var settings = _services.Settings.Current;
+        Customizer.Configure(
+            DefaultAppearance.ResolveStyle(settings),
+            DefaultAppearance.ResolveColor(settings, null),
+            null);
     }
 
     /// <summary>Вызывается при переходе на страницу: пересканирует папку библиотеки (включая пользовательские подпапки).</summary>
@@ -335,8 +339,8 @@ public sealed partial class LibraryPage : Page
 
         if (!native)
         {
-            // Сбрасываем цвет на фирменный цвет иконки, стиль оставляем текущий.
-            Customizer.Configure(Customizer.SelectedStyle, tile.Icon.Hex, tile.Icon.Hex);
+            // Цвет берём из плитки (он уже учитывает режим цвета по умолчанию), стиль — из настроек по умолчанию.
+            Customizer.Configure(DefaultAppearance.ResolveStyle(_services.Settings.Current), tile.PreviewColorHex, tile.Icon.Hex);
         }
 
         UpdateFavoriteUi(tile);
@@ -525,8 +529,8 @@ public sealed partial class LibraryPage : Page
         };
         apply.Click += async (_, _) => await ApplyIconWithPickerAsync(
             tile.Icon,
-            _services.Settings.Current.DefaultStyle,
-            tile.Icon.Hex);
+            DefaultAppearance.ResolveStyle(_services.Settings.Current),
+            tile.PreviewColorHex);
 
         flyout.Items.Add(favorite);
         flyout.Items.Add(apply);

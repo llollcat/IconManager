@@ -387,7 +387,7 @@ public sealed class CatalogService
                     return;
                 }
 
-                var image = await GetPreviewImageAsync(tile.Icon, style, ColorHex.Normalize(tile.Icon.Hex), size, cancellationToken);
+                var image = await GetPreviewImageAsync(tile.Icon, style, tile.PreviewColorHex, size, cancellationToken);
                 if (image is not null && !cancellationToken.IsCancellationRequested)
                 {
                     tile.Preview = image;
@@ -544,8 +544,10 @@ public sealed class CatalogService
             }
 
             var svgToRender = svgContent;
+            var defaultStyle = DefaultAppearance.ResolveStyle(_settings.Current);
+            var defaultColor = DefaultAppearance.ResolveColor(_settings.Current, null);
             icoBytes = await Task.Run(
-                () => SvgIconRenderer.RenderIco(svgToRender, IconStyle.Tile, ColorHex.Default),
+                () => SvgIconRenderer.RenderIco(svgToRender, defaultStyle, defaultColor),
                 cancellationToken);
         }
         else if (extension == ".ico")

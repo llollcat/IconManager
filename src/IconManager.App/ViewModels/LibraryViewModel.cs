@@ -25,6 +25,9 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly DispatcherQueue _dispatcher;
     private CancellationTokenSource? _previewCts;
     private string? _lastQuery;
+    private IconStyle _lastDefaultStyle;
+    private DefaultColorMode _lastDefaultColorMode;
+    private string _lastDefaultColorHex = ColorHex.Default;
 
     public ObservableCollection<IconTile> Tiles { get; } = new();
 
@@ -80,6 +83,40 @@ public sealed partial class LibraryViewModel : ObservableObject
         _services = services;
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         _services.Catalog.CatalogChanged += OnCatalogChanged;
+        var initial = _services.Settings.Current;
+        _lastDefaultStyle = DefaultAppearance.ResolveStyle(initial);
+        _lastDefaultColorMode = DefaultAppearance.ResolveColorMode(initial);
+        _lastDefaultColorHex = ColorHex.Normalize(initial.DefaultColorHex);
+        _services.Settings.Changed += OnSettingsChanged;
+    }
+
+    private void OnSettingsChanged(AppSettings settings)
+    {
+        var style = DefaultAppearance.ResolveStyle(settings);
+        var colorMode = DefaultAppearance.ResolveColorMode(settings);
+        var colorHex = ColorHex.Normalize(settings.DefaultColorHex);
+        if (style == _lastDefaultStyle && colorMode == _lastDefaultColorMode && colorHex == _lastDefaultColorHex)
+        {
+            return;
+        }
+
+        _lastDefaultStyle = style;
+        _lastDefaultColorMode = colorMode;
+        _lastDefaultColorHex = colorHex;
+
+        if (_dispatcher is null)
+        {
+            return;
+        }
+
+        if (_dispatcher.HasThreadAccess)
+        {
+            RefreshCurrentView();
+        }
+        else
+        {
+            _dispatcher.TryEnqueue(RefreshCurrentView);
+        }
     }
 
     private void OnCatalogChanged()
@@ -221,13 +258,18 @@ public sealed partial class LibraryViewModel : ObservableObject
 
         Tiles.Clear();
         var list = icons.Take(MaxVisibleIcons).ToList();
+        var settings = _services.Settings.Current;
+        var style = DefaultAppearance.ResolveStyle(settings);
         foreach (var icon in list)
         {
-            Tiles.Add(new IconTile(icon, _services.Settings.IsFavorite(icon.FavoriteKey)));
+            var previewColor = CatalogService.IsNativeIcon(icon)
+                ? icon.Hex
+                : DefaultAppearance.ResolveColor(settings, icon.Hex);
+            Tiles.Add(new IconTile(icon, _services.Settings.IsFavorite(icon.FavoriteKey), previewColor));
         }
 
         ResultCaption = caption;
-        _ = _services.Catalog.LoadTilesAsync(Tiles.ToList(), IconStyle.Tile, PreviewSize, token);
+        _ = _services.Catalog.LoadTilesAsync(Tiles.ToList(), style, PreviewSize, token);
         ViewRefreshed?.Invoke();
     }
 

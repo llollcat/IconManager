@@ -79,6 +79,19 @@ public class FolderGuardTests
     }
 
     [Theory]
+    [InlineData("shell:RecycleBinFolder")]
+    [InlineData("::{645FF040-5081-101B-9F08-00AA002F954E}")]
+    [InlineData(@"C:\$Recycle.Bin")]
+    [InlineData(@"C:\$Recycle.Bin\S-1-5-21-1000")]
+    [InlineData(@"D:\RECYCLER\S-1-5-21")]
+    public void Корзина_блокируется(string path)
+    {
+        var result = FolderGuard.Check(path);
+        Assert.False(result.CanModify);
+        Assert.Contains("Корзина", result.BlockReason);
+    }
+
+    [Theory]
     [InlineData(@"\\server\share")]
     [InlineData(@"\\server\share\")]
     [InlineData(@"\\server\share/")]

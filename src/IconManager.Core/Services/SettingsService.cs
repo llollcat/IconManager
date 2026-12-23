@@ -144,6 +144,13 @@ public sealed class SettingsService
             settings.DefaultStyle = IconStyle.Tile;
         }
 
+        if (!Enum.IsDefined(settings.DefaultColorMode))
+        {
+            settings.DefaultColorMode = DefaultColorMode.Brand;
+        }
+
+        settings.DefaultColorHex = ColorHex.Normalize(settings.DefaultColorHex);
+
         settings.Favorites = (settings.Favorites ?? new List<string>())
             .Where(f => !string.IsNullOrWhiteSpace(f))
             .Select(f => f.Trim())

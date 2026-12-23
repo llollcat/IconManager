@@ -7,6 +7,7 @@ using IconManager.Core.Services;
 using IconManager.Windows;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace IconManager.App.ViewModels;
@@ -15,10 +16,19 @@ namespace IconManager.App.ViewModels;
 public sealed partial class SuggestionViewModel : ObservableObject
 {
     private readonly AppServices _services;
+    private readonly SuggestionRowGroup _pendingGroup = new();
+    private readonly SuggestionRowGroup _appliedGroup = new(
+        "Обработанные",
+        "Уже применённые иконки — их можно изменить, подтвердить и применить снова.",
+        isAppliedGroup: true);
 
     public ObservableCollection<FolderSuggestionRow> Rows { get; } = new();
 
-    public ObservableCollection<FolderSuggestionRow> FilteredRows { get; } = new();
+    /// <summary>Группы для ListView: сначала обычные строки, затем отдельный раздел «Обработанные» внизу.</summary>
+    public ObservableCollection<SuggestionRowGroup> Groups { get; } = new();
+
+    /// <summary>Источник для сгруппированного списка строк (для привязки ListView).</summary>
+    public CollectionViewSource GroupedRows { get; }
 
     public IReadOnlyList<string> FilterOptions { get; } = ["Все", "К подтверждению", "Подтверждённые", "Пропущенные"];
 
@@ -82,6 +92,11 @@ public sealed partial class SuggestionViewModel : ObservableObject
     public SuggestionViewModel(AppServices services)
     {
         _services = services;
+        GroupedRows = new CollectionViewSource
+        {
+            IsSourceGrouped = true,
+            Source = Groups,
+        };
     }
 
     partial void OnSelectedFilterIndexChanged(int value)
@@ -94,10 +109,11 @@ public sealed partial class SuggestionViewModel : ObservableObject
     {
         var skipped = new List<string>();
         var added = 0;
+        var updated = 0;
 
         foreach (var raw in folders)
         {
-            if (string.IsNullOrWhiteSpace(raw))
+            if (string.IsNullOrWhiteSpace(raw) || RecycleBin.IsRecycleBinPath(raw))
             {
                 continue;
             }
@@ -112,8 +128,21 @@ public sealed partial class SuggestionViewModel : ObservableObject
                 continue;
             }
 
-            if (Rows.Any(r => string.Equals(r.FolderPath, full, StringComparison.OrdinalIgnoreCase)))
+            var existing = Rows.FirstOrDefault(r => string.Equals(r.FolderPath, full, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
             {
+                var (existingText, existingTip) = GetCurrentIconInfo(full, existing.IsShortcut);
+                var refreshedGuard = existing.IsShortcut
+                    ? FolderGuard.CheckShortcut(full)
+                    : _services.FolderIcons.CheckFolder(full);
+                existing.RefreshFromDisk(existingText, existingTip, refreshedGuard.Warning);
+                if (!MatchesFilter(existing))
+                {
+                    // Показываем элемент, чтобы повторное добавление из контекстного меню дало видимую реакцию.
+                    SelectedFilterIndex = 0;
+                }
+
+                updated++;
                 continue;
             }
 
@@ -188,8 +217,11 @@ public sealed partial class SuggestionViewModel : ObservableObject
                 suggestion = suggestion with { Icon = icon };
             }
 
-            var style = _services.Settings.Current.DefaultStyle;
-            var color = icon is null ? ColorHex.Default : ColorHex.Normalize(icon.Hex);
+            var settings = _services.Settings.Current;
+            var style = DefaultAppearance.ResolveStyle(settings);
+            var color = icon is null
+                ? ColorHex.Default
+                : DefaultAppearance.ResolveColor(settings, icon.Hex);
             BitmapImage? preview = null;
             if (icon is not null)
             {
@@ -199,15 +231,17 @@ public sealed partial class SuggestionViewModel : ObservableObject
             var (currentText, currentTip) = GetCurrentIconInfo(full, isShortcut);
             var row = new FolderSuggestionRow(this, full, guard, suggestion, style, color, preview, currentText, currentTip, isShortcut, shortcutTarget);
             Rows.Add(row);
-            if (MatchesFilter(row))
-            {
-                FilteredRows.Add(row);
-            }
+            AddRowToGroup(row);
 
             added++;
         }
 
         UpdateState();
+
+        if (updated > 0)
+        {
+            _services.Logger.Info($"Обновлено уже добавленных элементов подбора: {updated}.");
+        }
 
         if (skipped.Count > 0)
         {
@@ -216,6 +250,13 @@ public sealed partial class SuggestionViewModel : ObservableObject
                 "Некоторые элементы пропущены",
                 "Для этих папок и ярлыков иконку изменить нельзя:",
                 string.Join("\n", skipped.Take(6)) + (skipped.Count > 6 ? $"\n…и ещё {skipped.Count - 6}" : string.Empty));
+        }
+        else if (updated > 0)
+        {
+            ShowInfo(
+                InfoBarSeverity.Informational,
+                "Список подбора обновлён",
+                $"Уже добавленных элементов обновлено: {updated}. Их состояние перечитано с диска — можно выбрать другую иконку и применить её снова.");
         }
 
         if (added > 0)
@@ -289,7 +330,9 @@ public sealed partial class SuggestionViewModel : ObservableObject
         }
 
         Rows.Clear();
-        FilteredRows.Clear();
+        _pendingGroup.Clear();
+        _appliedGroup.Clear();
+        SyncGroupsPresence();
         CloseInfo();
         UpdateState();
     }
@@ -301,8 +344,14 @@ public sealed partial class SuggestionViewModel : ObservableObject
             return;
         }
 
-        Rows.Remove(row);
-        FilteredRows.Remove(row);
+        if (!Rows.Remove(row))
+        {
+            return;
+        }
+
+        _pendingGroup.Remove(row);
+        _appliedGroup.Remove(row);
+        SyncGroupsPresence();
         UpdateState();
     }
 
@@ -554,11 +603,6 @@ public sealed partial class SuggestionViewModel : ObservableObject
     /// <summary>Вызывается строкой при изменении подтверждения/пропуска/применения.</summary>
     public void OnRowStateChanged(FolderSuggestionRow row)
     {
-        if (IsApplying)
-        {
-            return;
-        }
-
         UpdateFilterMembership(row);
         UpdateState();
     }
@@ -567,11 +611,13 @@ public sealed partial class SuggestionViewModel : ObservableObject
     {
         var confirmed = Rows.Count(r => r.IsConfirmed);
         var skipped = Rows.Count(r => r.IsSkipped);
+        var applied = Rows.Count(r => r.IsApplied);
         var pendingApply = Rows.Count(r => r.IsConfirmed && !r.IsApplied && r.SuggestedIcon is not null);
+        var filteredCount = _pendingGroup.Count + _appliedGroup.Count;
 
         CounterText = Rows.Count == 0
             ? string.Empty
-            : $"Показано: {FilteredRows.Count} из {Rows.Count} · подтверждено: {confirmed} · пропущено: {skipped}";
+            : $"Показано: {filteredCount} из {Rows.Count} · подтверждено: {confirmed} · обработано: {applied} · пропущено: {skipped}";
         ApplyButtonText = $"Применить подтверждённые ({pendingApply})";
         CanApply = !IsApplying && pendingApply > 0;
         EmptyVisibility = Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -592,29 +638,104 @@ public sealed partial class SuggestionViewModel : ObservableObject
     private void UpdateFilterMembership(FolderSuggestionRow row)
     {
         var shouldShow = MatchesFilter(row);
-        var contains = FilteredRows.Contains(row);
-        if (shouldShow && !contains)
+        var target = row.IsApplied ? _appliedGroup : _pendingGroup;
+        var other = row.IsApplied ? _pendingGroup : _appliedGroup;
+
+        other.Remove(row);
+        if (shouldShow)
         {
-            FilteredRows.Add(row);
+            if (!target.Contains(row))
+            {
+                InsertOrdered(target, row);
+            }
         }
-        else if (!shouldShow && contains)
+        else
         {
-            FilteredRows.Remove(row);
+            target.Remove(row);
         }
+
+        SyncGroupsPresence();
     }
 
     private void RebuildFilter()
     {
-        FilteredRows.Clear();
+        _pendingGroup.Clear();
+        _appliedGroup.Clear();
         foreach (var row in Rows)
         {
             if (MatchesFilter(row))
             {
-                FilteredRows.Add(row);
+                (row.IsApplied ? _appliedGroup : _pendingGroup).Add(row);
             }
         }
 
+        SyncGroupsPresence();
         UpdateState();
+    }
+
+    private void AddRowToGroup(FolderSuggestionRow row)
+    {
+        if (!MatchesFilter(row))
+        {
+            return;
+        }
+
+        var target = row.IsApplied ? _appliedGroup : _pendingGroup;
+        if (!target.Contains(row))
+        {
+            target.Add(row);
+        }
+
+        SyncGroupsPresence();
+    }
+
+    private void InsertOrdered(SuggestionRowGroup group, FolderSuggestionRow row)
+    {
+        var rowIndex = Rows.IndexOf(row);
+        if (rowIndex < 0)
+        {
+            rowIndex = int.MaxValue;
+        }
+
+        var insertAt = group.Count;
+        for (var i = 0; i < group.Count; i++)
+        {
+            if (Rows.IndexOf(group[i]) > rowIndex)
+            {
+                insertAt = i;
+                break;
+            }
+        }
+
+        if (insertAt >= group.Count)
+        {
+            group.Add(row);
+        }
+        else
+        {
+            group.Insert(insertAt, row);
+        }
+    }
+
+    private void SyncGroupsPresence()
+    {
+        if (_pendingGroup.Count == 0)
+        {
+            Groups.Remove(_pendingGroup);
+        }
+        else if (!Groups.Contains(_pendingGroup))
+        {
+            Groups.Insert(0, _pendingGroup);
+        }
+
+        if (_appliedGroup.Count == 0)
+        {
+            Groups.Remove(_appliedGroup);
+        }
+        else if (!Groups.Contains(_appliedGroup))
+        {
+            Groups.Add(_appliedGroup);
+        }
     }
 
     private (string Text, string Tip) GetCurrentIconInfo(string path, bool isShortcut)

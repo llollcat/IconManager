@@ -1,3 +1,5 @@
+using IconManager.Core.Services;
+
 namespace IconManager.Core.Models;
 
 /// <summary>
@@ -10,6 +12,12 @@ public sealed class AppSettings
 
     /// <summary>Стиль иконок по умолчанию для подбора и новых сохранений.</summary>
     public IconStyle DefaultStyle { get; set; } = IconStyle.Tile;
+
+    /// <summary>Режим выбора цвета для новых иконок: фирменный, выбранный или случайный.</summary>
+    public DefaultColorMode DefaultColorMode { get; set; } = DefaultColorMode.Brand;
+
+    /// <summary>Выбранный цвет (RRGGBB) для режима <see cref="DefaultColorMode.Selected"/>.</summary>
+    public string DefaultColorHex { get; set; } = ColorHex.Default;
 
     /// <summary>Показывать пункт «Изменить иконки…» в контекстном меню папок.</summary>
     public bool ContextMenuEnabled { get; set; } = true;

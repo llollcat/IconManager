@@ -33,6 +33,11 @@ public static class FolderGuard
             return new FolderGuardResult(false, "Некорректный путь к папке.");
         }
 
+        if (RecycleBin.IsRecycleBinPath(folderPath))
+        {
+            return new FolderGuardResult(false, "Корзина Windows — служебная папка, для неё изменение иконки не предлагается.");
+        }
+
         string full;
         try
         {
@@ -116,6 +121,11 @@ public static class FolderGuard
     private static FolderGuardResult CheckFullPath(string fullPath)
     {
         var trimmed = TrimTrailingSeparators(fullPath);
+
+        if (RecycleBin.IsRecycleBinPath(trimmed))
+        {
+            return new FolderGuardResult(false, "Корзина Windows — служебная папка, для неё изменение иконки не предлагается.");
+        }
 
         // Сетевые пути: \\server\share или \\server\share\folder
         if (trimmed.StartsWith(@"\\", StringComparison.Ordinal) && !trimmed.StartsWith(@"\\?\", StringComparison.Ordinal))

@@ -45,6 +45,44 @@ public class ContextMenuServiceTests
     }
 
     [Fact]
+    public void Register_использует_Directory_и_убирает_старый_ключ_Folder()
+    {
+        Assert.Equal(@"Software\Classes\Directory\shell\IconManager.ChangeIcon", ContextMenuService.DefaultVerbKeyPath);
+
+        using var key = new TestRegistryKey();
+        using var legacy = new TestRegistryKey();
+        var service = new ContextMenuService(
+            key.VerbKeyPath,
+            shortcutVerbKeyPath: key.ShortcutVerbKeyPath,
+            legacyVerbKeyPath: legacy.VerbKeyPath);
+        const string exe = @"C:\Apps\IconManager.exe";
+
+        service.Register(exe);
+        Assert.True(service.IsRegistered(exe));
+
+        // Старый ключ Folder\shell (показывал пункт у Корзины) требует перерегистрации и удаляется.
+        using (var oldVerb = Registry.CurrentUser.CreateSubKey(legacy.VerbKeyPath)!)
+        {
+            oldVerb.SetValue(null, ContextMenuService.MenuText);
+        }
+
+        Assert.False(service.IsRegistered(exe));
+        service.Register(exe);
+        Assert.Null(Registry.CurrentUser.OpenSubKey(legacy.VerbKeyPath));
+        Assert.True(service.IsRegistered(exe));
+
+        // Unregister тоже чистит оставшийся старый ключ.
+        using (var oldVerb = Registry.CurrentUser.CreateSubKey(legacy.VerbKeyPath)!)
+        {
+            oldVerb.SetValue(null, ContextMenuService.MenuText);
+        }
+
+        service.Unregister();
+        Assert.Null(Registry.CurrentUser.OpenSubKey(legacy.VerbKeyPath));
+        Assert.False(service.IsRegistered());
+    }
+
+    [Fact]
     public void Register_регистрирует_пункт_меню_и_для_ярлыков()
     {
         using var key = new TestRegistryKey();

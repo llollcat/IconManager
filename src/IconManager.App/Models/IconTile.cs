@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using IconManager.App.Services;
 using IconManager.Core.Models;
+using IconManager.Core.Services;
 using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace IconManager.App.Models;
@@ -9,6 +10,9 @@ namespace IconManager.App.Models;
 public sealed partial class IconTile : ObservableObject
 {
     public CatalogIcon Icon { get; }
+
+    /// <summary>Цвет предпросмотра плитки (с учётом настроек цвета по умолчанию).</summary>
+    public string PreviewColorHex { get; }
 
     public string Title => Icon.Title;
 
@@ -22,10 +26,11 @@ public sealed partial class IconTile : ObservableObject
 
     public bool IsNative => CatalogService.IsNativeIcon(Icon);
 
-    public IconTile(CatalogIcon icon, bool isFavorite = false)
+    public IconTile(CatalogIcon icon, bool isFavorite = false, string? previewColorHex = null)
     {
         Icon = icon;
         _isFavorite = isFavorite;
+        PreviewColorHex = ColorHex.Normalize(previewColorHex ?? icon.Hex);
     }
 }
 

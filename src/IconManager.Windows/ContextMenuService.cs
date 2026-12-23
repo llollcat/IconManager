@@ -6,18 +6,22 @@ namespace IconManager.Windows;
 
 /// <summary>
 /// Классические verb'ы контекстного меню в HKCU:
-/// HKCU\Software\Classes\Folder\shell\IconManager.ChangeIcon — для папок,
+/// HKCU\Software\Classes\Directory\shell\IconManager.ChangeIcon — для обычных папок
+/// (не для виртуальных папок вроде Корзины),
 /// HKCU\Software\Classes\lnkfile\shell\IconManager.ChangeIcon — для ярлыков (.lnk).
 /// У обоих MultiSelectModel=Player и команда "IconManager.exe" --context-menu "%1".
+/// Старый ключ Folder\shell при регистрации/удалении очищается, чтобы пункт не оставался у Корзины.
 /// </summary>
 public sealed class ContextMenuService
 {
-    public const string DefaultVerbKeyPath = @"Software\Classes\Folder\shell\IconManager.ChangeIcon";
+    public const string DefaultVerbKeyPath = @"Software\Classes\Directory\shell\IconManager.ChangeIcon";
     public const string DefaultShortcutVerbKeyPath = @"Software\Classes\lnkfile\shell\IconManager.ChangeIcon";
+    public const string LegacyFolderVerbKeyPath = @"Software\Classes\Folder\shell\IconManager.ChangeIcon";
     public const string MenuText = "Изменить иконки…";
 
     private readonly string _verbKeyPath;
     private readonly string? _shortcutVerbKeyPath;
+    private readonly string? _legacyVerbKeyPath;
     private readonly Logger? _logger;
 
     public string VerbKeyPath => _verbKeyPath;
@@ -46,7 +50,12 @@ public sealed class ContextMenuService
     /// Путь ключа для ярлыков (для тестов). Если <paramref name="verbKeyPath"/> не задан, по умолчанию
     /// используется <see cref="DefaultShortcutVerbKeyPath"/>; если задан только основной ключ — ярлыки не трогаем.
     /// </param>
-    public ContextMenuService(string? verbKeyPath = null, Logger? logger = null, string? shortcutVerbKeyPath = null)
+    /// <param name="legacyVerbKeyPath">Старый ключ для очистки (для тестов; по умолчанию — Folder\shell только при штатном основном ключе).</param>
+    public ContextMenuService(
+        string? verbKeyPath = null,
+        Logger? logger = null,
+        string? shortcutVerbKeyPath = null,
+        string? legacyVerbKeyPath = null)
     {
         if (string.IsNullOrWhiteSpace(verbKeyPath))
         {
@@ -54,11 +63,13 @@ public sealed class ContextMenuService
             _shortcutVerbKeyPath = string.IsNullOrWhiteSpace(shortcutVerbKeyPath)
                 ? DefaultShortcutVerbKeyPath
                 : shortcutVerbKeyPath;
+            _legacyVerbKeyPath = legacyVerbKeyPath ?? LegacyFolderVerbKeyPath;
         }
         else
         {
             _verbKeyPath = verbKeyPath;
             _shortcutVerbKeyPath = string.IsNullOrWhiteSpace(shortcutVerbKeyPath) ? null : shortcutVerbKeyPath;
+            _legacyVerbKeyPath = string.IsNullOrWhiteSpace(legacyVerbKeyPath) ? null : legacyVerbKeyPath;
         }
 
         _logger = logger;
@@ -81,8 +92,13 @@ public sealed class ContextMenuService
             {
                 WriteVerb(keyPath, exePath);
             }
+
+            if (_legacyVerbKeyPath is not null)
+            {
+                Registry.CurrentUser.DeleteSubKeyTree(_legacyVerbKeyPath, throwOnMissingSubKey: false);
+            }
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException or InvalidOperationException)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException or InvalidOperationException or ArgumentException)
         {
             _logger?.Error("Не удалось зарегистрировать пункт контекстного меню", ex);
             throw new ContextMenuException("Не удалось добавить пункт «Изменить иконки…» в контекстное меню.", ex);
@@ -110,12 +126,18 @@ public sealed class ContextMenuService
     /// <summary>Полностью удаляет ключи пунктов меню (рекурсивно) и уведомляет оболочку.</summary>
     public void Unregister()
     {
-        var existed = VerbKeyPaths.Any(KeyExists);
+        var existed = VerbKeyPaths.Any(KeyExists) ||
+                      (_legacyVerbKeyPath is not null && KeyExists(_legacyVerbKeyPath));
         try
         {
             foreach (var keyPath in VerbKeyPaths)
             {
                 Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false);
+            }
+
+            if (_legacyVerbKeyPath is not null)
+            {
+                Registry.CurrentUser.DeleteSubKeyTree(_legacyVerbKeyPath, throwOnMissingSubKey: false);
             }
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException or ArgumentException)
@@ -134,6 +156,12 @@ public sealed class ContextMenuService
     /// <summary>Проверяет, зарегистрированы ли пункты (и совпадают ли команды с ожидаемыми для exePath).</summary>
     public bool IsRegistered(string? exePath = null)
     {
+        // Оставшийся старый ключ Folder\shell показывает пункт у Корзины — требуем перерегистрацию.
+        if (_legacyVerbKeyPath is not null && KeyExists(_legacyVerbKeyPath))
+        {
+            return false;
+        }
+
         foreach (var keyPath in VerbKeyPaths)
         {
             if (!IsKeyRegistered(keyPath, exePath))

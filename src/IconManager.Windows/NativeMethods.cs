@@ -59,6 +59,43 @@ internal static class NativeMethods
         SHChangeNotifyPath(SHCNE_UPDATEDIR, SHCNF_PATHW | SHCNF_FLUSH, folderPath, IntPtr.Zero);
     }
 
+    /// <summary>
+    /// Уведомляет оболочку об изменении иконки самой папки (desktop.ini):
+    /// SHCNE_UPDATEITEM обновляет элемент папки, SHCNE_UPDATEDIR — её содержимое и список в родительской папке.
+    /// Одного SHCNE_UPDATEDIR недостаточно: после первого применения Проводник перестаёт перечитывать иконку папки.
+    /// </summary>
+    public static void NotifyFolderIconChanged(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath))
+        {
+            return;
+        }
+
+        var full = folderPath.Trim();
+        try
+        {
+            full = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (full.Length == 2 && char.IsAsciiLetter(full[0]) && full[1] == ':')
+            {
+                full += Path.DirectorySeparatorChar;
+            }
+
+            SHChangeNotifyPath(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, full, IntPtr.Zero);
+            SHChangeNotifyPath(SHCNE_UPDATEDIR, SHCNF_PATHW | SHCNF_FLUSH, full, IntPtr.Zero);
+
+            var parent = Path.GetDirectoryName(full);
+            if (!string.IsNullOrEmpty(parent) &&
+                !string.Equals(parent, full, StringComparison.OrdinalIgnoreCase))
+            {
+                SHChangeNotifyPath(SHCNE_UPDATEDIR, SHCNF_PATHW | SHCNF_FLUSH, parent, IntPtr.Zero);
+            }
+        }
+        catch
+        {
+            // Уведомление оболочки не должно мешать применению иконки.
+        }
+    }
+
     public static void NotifyFileUpdated(string filePath)
     {
         SHChangeNotifyPath(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, filePath, IntPtr.Zero);

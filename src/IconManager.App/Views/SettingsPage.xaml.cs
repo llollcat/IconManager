@@ -110,6 +110,14 @@ public sealed partial class SettingsPage : Page
         }
     }
 
+    private void OnDefaultColorClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element && element.DataContext is ColorChipOption chip)
+        {
+            ViewModel.SelectDefaultColor(chip.Hex);
+        }
+    }
+
     private async void OnSyncClick(object sender, RoutedEventArgs e)
     {
         await ViewModel.SyncIndexAsync();

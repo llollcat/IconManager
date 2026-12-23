@@ -273,6 +273,114 @@ public class ContextMenuArgumentsTests
         Assert.Single(result);
         Assert.Equal(dir, result[0]);
     }
+
+    [Fact]
+    public void ExtractFolders_пропускает_корзину_и_её_пути()
+    {
+        using var temp = new TempDirectory();
+        var dir = temp.CreateDirectory("Обычная");
+        var recycleLike = temp.CreateDirectory("$Recycle.Bin", "S-1-5-21");
+
+        var result = ContextMenuArguments.ExtractFolders(
+        [
+            "--context-menu",
+            "shell:RecycleBinFolder",
+            "::{645FF040-5081-101B-9F08-00AA002F954E}",
+            @"C:\$Recycle.Bin",
+            recycleLike,
+            dir,
+        ]);
+
+        Assert.Equal([dir], result);
+    }
+}
+
+public class DefaultAppearanceTests
+{
+    [Fact]
+    public void ResolveStyle_и_ResolveColorMode_защищают_от_некорректных_значений()
+    {
+        var settings = new AppSettings
+        {
+            DefaultStyle = (IconStyle)99,
+            DefaultColorMode = (DefaultColorMode)99,
+            DefaultColorHex = "not-a-color",
+        };
+
+        Assert.Equal(IconStyle.Tile, DefaultAppearance.ResolveStyle(settings));
+        Assert.Equal(DefaultColorMode.Brand, DefaultAppearance.ResolveColorMode(settings));
+        Assert.Equal("123456", DefaultAppearance.ResolveColor(settings, "#123456"));
+        Assert.Equal(ColorHex.Default, DefaultAppearance.ResolveColor(settings, "not-a-color"));
+    }
+
+    [Fact]
+    public void ResolveColor_режим_фирменного_цвета_берёт_цвет_иконки()
+    {
+        var settings = new AppSettings { DefaultColorMode = DefaultColorMode.Brand };
+
+        Assert.Equal("123456", DefaultAppearance.ResolveColor(settings, "#123456"));
+        Assert.Equal(ColorHex.Default, DefaultAppearance.ResolveColor(settings, null));
+        Assert.Equal(ColorHex.Default, DefaultAppearance.ResolveColor(settings, "not-a-color"));
+    }
+
+    [Fact]
+    public void ResolveColor_режим_выбранного_цвета_игнорирует_цвет_иконки()
+    {
+        var settings = new AppSettings
+        {
+            DefaultColorMode = DefaultColorMode.Selected,
+            DefaultColorHex = "#ec4899",
+        };
+
+        Assert.Equal("EC4899", DefaultAppearance.ResolveColor(settings, "123456"));
+        Assert.Equal("EC4899", DefaultAppearance.ResolveColor(settings, null));
+
+        settings.DefaultColorHex = "not-a-color";
+        Assert.Equal(ColorHex.Default, DefaultAppearance.ResolveColor(settings, "123456"));
+    }
+
+    [Fact]
+    public void ResolveColor_режим_случайного_цвета_выбирает_цвет_из_палитры()
+    {
+        var settings = new AppSettings { DefaultColorMode = DefaultColorMode.Random };
+        var random = new Random(12345);
+
+        for (var i = 0; i < 20; i++)
+        {
+            var color = DefaultAppearance.ResolveColor(settings, "123456", random);
+            Assert.Contains(color, ColorHex.Palette);
+            Assert.Equal(ColorHex.Normalize(color), color);
+        }
+
+        Assert.Contains(DefaultAppearance.RandomColor(new Random(7)), ColorHex.Palette);
+    }
+}
+
+public class RecycleBinTests
+{
+    [Theory]
+    [InlineData("shell:RecycleBinFolder")]
+    [InlineData("SHELL:RECYCLEBINfolder")]
+    [InlineData("::{645FF040-5081-101B-9F08-00AA002F954E}")]
+    [InlineData("::{645FF040-5081-101B-9F08-00AA002F954E}\\$Recycle.Bin")]
+    [InlineData("{B7534046-3ECB-4C18-BE4E-64CD4CB7D6AC}")]
+    [InlineData(@"C:\$Recycle.Bin")]
+    [InlineData(@"C:\$Recycle.Bin\S-1-5-21-1000")]
+    [InlineData(@"D:\RECYCLER\S-1-5-21")]
+    [InlineData(@"C:\RECYCLED")]
+    public void Определяет_корзину_и_её_пути(string path) =>
+        Assert.True(RecycleBin.IsRecycleBinPath(path));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(@"C:\Users\tester\Documents")]
+    [InlineData(@"C:\RecycleBinBackup")]
+    [InlineData(@"C:\My$Recycle.Bin")]
+    [InlineData(@"\\server\share\Папка")]
+    public void Обычные_пути_не_считаются_корзиной(string? path) =>
+        Assert.False(RecycleBin.IsRecycleBinPath(path));
 }
 
 public class FolderSignalScannerTests
@@ -432,6 +540,8 @@ public class SettingsServiceTests
         Assert.Same(settings, service.Current);
         Assert.Equal(AppPaths.GetDefaultLibraryPath(), settings.LibraryPath);
         Assert.Equal(IconStyle.Tile, settings.DefaultStyle);
+        Assert.Equal(DefaultColorMode.Brand, settings.DefaultColorMode);
+        Assert.Equal(ColorHex.Default, settings.DefaultColorHex);
         Assert.True(settings.ContextMenuEnabled);
         Assert.Null(settings.SimpleIconsIndexSyncedAt);
         Assert.Equal(Path.Combine(temp.Root, "appdata", "settings.json"), service.SettingsFilePath);
@@ -453,6 +563,8 @@ public class SettingsServiceTests
         {
             s.LibraryPath = customLibrary;
             s.DefaultStyle = IconStyle.Glyph;
+            s.DefaultColorMode = DefaultColorMode.Random;
+            s.DefaultColorHex = "#ff5722";
             s.ContextMenuEnabled = false;
             s.SimpleIconsIndexSyncedAt = syncedAt;
         });
@@ -463,6 +575,8 @@ public class SettingsServiceTests
         var json = File.ReadAllText(service.SettingsFilePath, Encoding.UTF8);
         Assert.Contains("\"libraryPath\"", json);
         Assert.Contains("\"defaultStyle\": \"glyph\"", json);
+        Assert.Contains("\"defaultColorMode\": \"random\"", json);
+        Assert.Contains("\"defaultColorHex\": \"FF5722\"", json);
         Assert.Contains("\"contextMenuEnabled\": false", json);
         Assert.Contains("\"simpleIconsIndexSyncedAt\"", json);
 
@@ -470,6 +584,8 @@ public class SettingsServiceTests
         var reloaded = new SettingsService(temp.Combine("appdata")).Load();
         Assert.Equal(customLibrary, reloaded.LibraryPath);
         Assert.Equal(IconStyle.Glyph, reloaded.DefaultStyle);
+        Assert.Equal(DefaultColorMode.Random, reloaded.DefaultColorMode);
+        Assert.Equal("FF5722", reloaded.DefaultColorHex);
         Assert.False(reloaded.ContextMenuEnabled);
         Assert.Equal(syncedAt, reloaded.SimpleIconsIndexSyncedAt);
     }
@@ -513,6 +629,34 @@ public class SettingsServiceTests
         File.WriteAllText(Path.Combine(dirInvalid, "settings.json"), "{\"libraryPath\": \"C:\\\\bad\\u0000path\"}", Encoding.UTF8);
         var invalidLoaded = new SettingsService(dirInvalid).Load();
         Assert.Equal(AppPaths.GetDefaultLibraryPath(), invalidLoaded.LibraryPath);
+
+        var dirColor = temp.Combine("color");
+        Directory.CreateDirectory(dirColor);
+        File.WriteAllText(
+            Path.Combine(dirColor, "settings.json"),
+            "{\"defaultColorMode\": 99, \"defaultColorHex\": \"zzzzzz\"}",
+            Encoding.UTF8);
+        var colorLoaded = new SettingsService(dirColor).Load();
+        Assert.Equal(DefaultColorMode.Brand, colorLoaded.DefaultColorMode);
+        Assert.Equal(ColorHex.Default, colorLoaded.DefaultColorHex);
+    }
+
+    [Fact]
+    public void Load_старый_файл_без_цвета_получает_режим_по_умолчанию()
+    {
+        using var temp = new TempDirectory();
+        var dir = temp.Combine("legacy");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(
+            Path.Combine(dir, "settings.json"),
+            "{\"libraryPath\": \"C:\\\\Icons\", \"defaultStyle\": \"glyph\"}",
+            Encoding.UTF8);
+
+        var settings = new SettingsService(dir).Load();
+
+        Assert.Equal(IconStyle.Glyph, settings.DefaultStyle);
+        Assert.Equal(DefaultColorMode.Brand, settings.DefaultColorMode);
+        Assert.Equal(ColorHex.Default, settings.DefaultColorHex);
     }
 
     [Fact]
